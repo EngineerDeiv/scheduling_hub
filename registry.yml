@@ -1,0 +1,8 @@
+# Where are all repositories
+workspace: workspace
+
+repos:
+  my_wiki:    {agent: tech-curator}
+  math_notes: {agent: math-tutor}
+  ean_notes:  {agent: ean-assistant}
+  languages:  {agent: language-coach}
