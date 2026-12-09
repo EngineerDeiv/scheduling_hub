@@ -4,9 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        description: "Repositorio destino (owner/repo)"
+        description: "Repositorios destino (all u owner/repo)"
         required: true
         type: string
+        default: all
   workflow_call:
     inputs:
       repository:

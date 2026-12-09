@@ -13,6 +13,12 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="step", required=True)
     for step in (*STEPS, "sync", "promote"):
         command = commands.add_parser(step)
+        command.add_argument(
+            "--pretty", "--chk", # 
+            dest="pretty",
+            action="store_true",
+            help="Mostrar JSON con sangría",
+        )
         command.add_argument("--repo", "-r", required=True, metavar="all|NOMBRE")
         if step == "promote":
             command.add_argument("--to", required=True, choices=("test", "prod"))
@@ -33,7 +39,11 @@ def main(argv: list[str] | None = None) -> int:
         repos = [registry.repos[args.repo]]
     else:
         result = StepResult(args.repo, args.step, ok=False, error="Repositorio no registrado.")
-        print(json.dumps(asdict(result)))
+        print(json.dumps(
+            asdict(result),
+            indent=2 if args.pretty else None,
+            ensure_ascii=not args.pretty,
+            ))
         return 1
 
     failed = False
@@ -44,8 +54,14 @@ def main(argv: list[str] | None = None) -> int:
             result = promote.run(repo, args.to)
         else:
             result = guarded(repo, args.step)
-        print(json.dumps(asdict(result)))
+
+        print(json.dumps(
+            asdict(result),
+            indent=2 if args.pretty else None,
+            ensure_ascii=not args.pretty,
+        ))
         failed |= not result.ok
+
     return int(failed)
 
 

@@ -7,7 +7,7 @@ from typing import NamedTuple
 import pytest
 
 from scheduling_hub.cli import main
-from scheduling_hub.config import load_registry
+from scheduling_hub.config import load_registry, promotion_repositories
 from scheduling_hub.models import Repo
 from scheduling_hub.pipelines import promote, sync
 from scheduling_hub.steps import guarded, repo_lock
@@ -226,6 +226,23 @@ def test_promotion_rejects_local_execution(clones: Clones, monkeypatch: pytest.M
     result = promote.run(clones.primary, "test")
     assert not result.ok
     assert "GitHub Actions" in (result.error or "")
+
+
+def test_promotion_selects_github_destinations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    registry = tmp_path / "registry.yml"
+    registry.write_text(
+        "repos:\n"
+        "  wiki: {path: wiki-local, github: owner/wiki}\n"
+        "  hub: {path: hub-local, github: owner/hub}\n"
+        "  local: {}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HUB_REGISTRY", str(registry))
+
+    assert promotion_repositories("all") == ["owner/wiki", "owner/hub"]
+    assert promotion_repositories("owner/wiki") == ["owner/wiki"]
 
 
 def test_cli_reports_each_repo_even_on_error(
