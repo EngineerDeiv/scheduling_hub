@@ -8,7 +8,6 @@ from scheduling_hub.config import load_registry
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sincronizar varios repositorios")
     parser.add_argument("repos", nargs="*", metavar="REPO")
-    args = parser.parse_args()
     repos = list(load_registry().repos)
 
     processes = []
