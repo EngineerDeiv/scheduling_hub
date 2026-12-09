@@ -141,19 +141,19 @@ def test_sync_skips_reserved_branch_and_direct_push_rejects_reserved_upstream(
     clones: Clones,
 ) -> None:
     repo = clones.primary
-    git(repo.path, "push", "origin", "main:refs/heads/tst")
-    git(repo.path, "switch", "tst")
+    git(repo.path, "push", "origin", "main:refs/heads/test")
+    git(repo.path, "switch", "test")
     (repo.path / "note.md").write_text("Sin publicar\n", encoding="utf-8")
     assert sync.run(repo).data["reason"] == "rama reservada"
     assert not guarded(repo, "commit").ok
     assert git(repo.path, "status", "--porcelain") == " M note.md"
 
     git(repo.path, "switch", "main")
-    git(repo.path, "branch", "--set-upstream-to", "origin/tst")
-    old_tst = git(clones.remote, "rev-parse", "tst")
+    git(repo.path, "branch", "--set-upstream-to", "origin/test")
+    old_test = git(clones.remote, "rev-parse", "test")
     save(repo.path, "note.md", "Cambio local")
     assert not guarded(repo, "push").ok
-    assert git(clones.remote, "rev-parse", "tst") == old_tst
+    assert git(clones.remote, "rev-parse", "test") == old_test
 
 
 def test_busy_repository_returns_a_result(clones: Clones) -> None:
@@ -165,15 +165,15 @@ def test_busy_repository_returns_a_result(clones: Clones) -> None:
     assert sync.run(clones.primary).ok
 
 
-def test_promote_tst_merges_other_branches_after_a_conflict(
+def test_promote_test_merges_other_branches_after_a_conflict(
     clones: Clones, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     repo = clones.primary
-    git(repo.path, "switch", "-c", "tst")
-    tst = save(repo.path, "note.md", "Cambio de pruebas")
-    git(repo.path, "push", "origin", "tst")
-    git(repo.path, "push", "origin", "main:refs/heads/prd")
+    git(repo.path, "switch", "-c", "test")
+    test = save(repo.path, "note.md", "Cambio de pruebas")
+    git(repo.path, "push", "origin", "test")
+    git(repo.path, "push", "origin", "main:refs/heads/prod")
     git(repo.path, "switch", "-c", "notes/conflict", "main")
     save(repo.path, "note.md", "Cambio incompatible")
     git(repo.path, "push", "origin", "notes/conflict")
@@ -186,44 +186,44 @@ def test_promote_tst_merges_other_branches_after_a_conflict(
     git(repo.path, "switch", "main")
     (repo.path / "untracked.md").write_text("Cambio local\n", encoding="utf-8")
 
-    result = promote.run(repo, "tst")
+    result = promote.run(repo, "test")
     assert not result.ok
-    assert result.data == {"to": "tst", "merged": ["notes/ok"], "conflicts": ["notes/conflict"]}
-    assert git(clones.remote, "show", "-s", "--format=%P", "tst") == f"{tst} {working}"
+    assert result.data == {"to": "test", "merged": ["notes/ok"], "conflicts": ["notes/conflict"]}
+    assert git(clones.remote, "show", "-s", "--format=%P", "test") == f"{test} {working}"
     assert git(repo.path, "branch", "--show-current") == "main"
     assert git(repo.path, "status", "--porcelain") == "?? untracked.md"
     assert git(repo.path, "worktree", "list", "--porcelain").count("worktree ") == 1
 
-    retried = promote.run(repo, "tst")
+    retried = promote.run(repo, "test")
     assert retried.data["merged"] == []
     assert retried.data["conflicts"] == ["notes/conflict"]
 
 
-def test_promote_prd_only_fast_forwards(clones: Clones, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_promote_prod_only_fast_forwards(clones: Clones, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     repo = clones.primary
-    git(repo.path, "push", "origin", "main:refs/heads/prd")
-    git(repo.path, "switch", "-c", "tst")
-    tst = save(repo.path, "note.md", "Validado")
-    git(repo.path, "push", "origin", "tst")
+    git(repo.path, "push", "origin", "main:refs/heads/prod")
+    git(repo.path, "switch", "-c", "test")
+    test = save(repo.path, "note.md", "Validado")
+    git(repo.path, "push", "origin", "test")
 
-    result = promote.run(repo, "prd")
+    result = promote.run(repo, "prod")
     assert result.ok, result.error
-    assert git(clones.remote, "rev-parse", "prd") == tst
-    assert promote.run(repo, "prd").data["action"] == "skip"
+    assert git(clones.remote, "rev-parse", "prod") == test
+    assert promote.run(repo, "prod").data["action"] == "skip"
 
-    git(repo.path, "switch", "prd")
-    prd = save(repo.path, "note.md", "Cambio sin pasar por pruebas")
-    git(repo.path, "push", "origin", "prd")
-    rejected = promote.run(repo, "prd")
+    git(repo.path, "switch", "prod")
+    prod = save(repo.path, "note.md", "Cambio sin pasar por pruebas")
+    git(repo.path, "push", "origin", "prod")
+    rejected = promote.run(repo, "prod")
     assert not rejected.ok
     assert "fast-forward" in (rejected.error or "")
-    assert git(clones.remote, "rev-parse", "prd") == prd
+    assert git(clones.remote, "rev-parse", "prod") == prod
 
 
 def test_promotion_rejects_local_execution(clones: Clones, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    result = promote.run(clones.primary, "tst")
+    result = promote.run(clones.primary, "test")
     assert not result.ok
     assert "GitHub Actions" in (result.error or "")
 

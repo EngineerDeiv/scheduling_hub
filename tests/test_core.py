@@ -17,8 +17,8 @@ def test_decide(ahead: int, behind: int, action: str) -> None:
 @pytest.mark.parametrize(("branch", "expected"), [
     ("main", True),
     ("notes/topic", True),
-    ("tst", False),
-    ("prd", False),
+    ("test", False),
+    ("prod", False),
     ("rescue/notes/topic-2026-12-08", False),
 ])
 def test_source_branch(branch: str, expected: bool) -> None:

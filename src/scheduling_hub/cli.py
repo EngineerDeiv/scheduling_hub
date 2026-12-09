@@ -15,7 +15,7 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(step)
         command.add_argument("--repo", "-r", required=True, metavar="all|NOMBRE")
         if step == "promote":
-            command.add_argument("--to", required=True, choices=("tst", "prd"))
+            command.add_argument("--to", required=True, choices=("test", "prod"))
     return parser
 
 

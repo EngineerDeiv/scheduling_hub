@@ -8,8 +8,8 @@ from scheduling_hub.models import Repo, StepResult
 from scheduling_hub.steps import StepError, guarded
 
 
-def _promote_tst(path: Path) -> dict[str, object]:
-    base = git.remote_head(path, "tst")
+def _promote_test(path: Path) -> dict[str, object]:
+    base = git.remote_head(path, "test")
     merged: list[str] = []
     conflicts: list[str] = []
     tip = base
@@ -26,30 +26,30 @@ def _promote_tst(path: Path) -> dict[str, object]:
                 tip = new_tip
 
         if tip != base:
-            git.push_promotion(checkout, tip, "tst")
-    data: dict[str, object] = {"to": "tst", "merged": merged, "conflicts": conflicts}
+            git.push_promotion(checkout, tip, "test")
+    data: dict[str, object] = {"to": "test", "merged": merged, "conflicts": conflicts}
     if conflicts:
         raise StepError("Hay ramas fuente con conflictos.", data)
     return data
 
 
-def _promote_prd(path: Path) -> dict[str, object]:
-    tst = git.remote_head(path, "tst")
-    prd = git.remote_head(path, "prd")
-    if not git.is_ancestor(path, prd, tst):
-        raise git.GitError("prd no puede avanzar por fast-forward desde tst.")
-    if tst != prd:
-        git.push_promotion(path, tst, "prd")
-    return {"to": "prd", "action": "skip" if tst == prd else "push"}
+def _promote_prod(path: Path) -> dict[str, object]:
+    test = git.remote_head(path, "test")
+    prod = git.remote_head(path, "prod")
+    if not git.is_ancestor(path, prod, test):
+        raise git.GitError("prod no puede avanzar por fast-forward desde test.")
+    if test != prod:
+        git.push_promotion(path, test, "prod")
+    return {"to": "prod", "action": "skip" if test == prod else "push"}
 
 
-def run(repo: Repo, to: Literal["tst", "prd"]) -> StepResult:
+def run(repo: Repo, to: Literal["test", "prod"]) -> StepResult:
     def promote(path: Path) -> dict[str, object]:
         if os.environ.get("GITHUB_ACTIONS") != "true":
             raise git.GitError("La promoción se ejecuta en GitHub Actions.")
-        if to not in ("tst", "prd"):
+        if to not in ("test", "prod"):
             raise git.GitError(f"Destino de promoción inválido: {to!r}.")
         git.fetch(path, "origin", all_branches=True)
-        return _promote_tst(path) if to == "tst" else _promote_prd(path)
+        return _promote_test(path) if to == "test" else _promote_prod(path)
 
     return guarded(repo, "promote", promote)
