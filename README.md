@@ -18,20 +18,9 @@ Cada entrada de `registry.yml` relaciona el nombre usado por `--repo` con el dir
 
 `status` usa las referencias de seguimiento disponibles en el clon. Cada comando emite una línea JSON por repositorio y devuelve `1` si alguno falla.
 
-## Promoción
-
-En GitHub Actions, usa un clon con historial completo y registra su ruta. Las ramas remotas `tst` y `prd` deben existir en `origin`. El job necesita una identidad Git para los merges y credenciales con permiso de push.
-
-```sh
-scheduling-hub promote --to tst --repo my_wiki
-scheduling-hub promote --to prd --repo my_wiki
-```
-
-`tst` recibe merges de las ramas fuente. Un conflicto se registra en el resultado y las demás ramas siguen procesándose. `prd` solo avanza por fast-forward desde `tst`.
-
 ## Estructura
 
-```text
+```shell
 scheduling_hub/
 ├── pyproject.toml
 ├── registry.yml
@@ -49,5 +38,3 @@ scheduling_hub/
 │       └── promote.py
 └── tests/
 ```
-
-Las pruebas se ejecutan con `python -m pytest` y usan repositorios temporales.
