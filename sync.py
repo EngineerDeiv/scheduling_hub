@@ -9,7 +9,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Sincronizar varios repositorios")
     parser.add_argument("repos", nargs="*", metavar="REPO")
     args = parser.parse_args()
-    repos = args.repos or list(load_registry().repos)
+    repos = list(load_registry().repos)
 
     processes = []
     for repo in repos:
