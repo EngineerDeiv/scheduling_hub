@@ -6,6 +6,7 @@ from pathlib import Path
 class Repo:
     name: str
     path: Path
+    github: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

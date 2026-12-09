@@ -4,9 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       repository:
-        description: "Repositorio destino (owner/repo)"
+        description: "Repositorios destino (all u owner/repo)"
         required: true
         type: string
+        default: all
   workflow_call:
     inputs:
       repository:
@@ -22,11 +23,63 @@ permissions:
   contents: write
 
 jobs:
-  promote:
-    name: Promover a ${{ inputs.destination || 'test' }}
+  targets:
+    name: Seleccionar repositorios
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      repositories: ${{ steps.select.outputs.repositories }}
+    steps:
+      - name: Descargar el Hub
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          clean: false
+          persist-credentials: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Instalar el Hub
+        run: python -m pip install .
+
+      - name: Leer destinos del registro
+        id: select
+        shell: bash
+        env:
+          REPOSITORY_SELECTION: ${{ inputs.repository || github.repository }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          from scheduling_hub.config import promotion_repositories
+
+          try:
+              repositories = promotion_repositories(os.environ["REPOSITORY_SELECTION"])
+          except ValueError as error:
+              raise SystemExit(str(error)) from None
+
+          output_path = Path(os.environ["GITHUB_OUTPUT"])
+          with output_path.open("a", encoding="utf-8") as output:
+              output.write(f"repositories={json.dumps(repositories)}\n")
+          PY
+
+  promote:
+    name: Promover ${{ matrix.repository }} a ${{ inputs.destination || 'test' }}
+    needs: targets
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: ${{ fromJSON(needs.targets.outputs.repositories) }}
     concurrency:
-      group: promote-${{ inputs.repository || github.repository }}
+      group: promote-${{ matrix.repository }}
       cancel-in-progress: false
     steps:
       - name: Descargar el Hub
@@ -41,7 +94,7 @@ jobs:
       - name: Descargar el repositorio destino
         uses: actions/checkout@v7
         with:
-          repository: ${{ inputs.repository || github.repository }}
+          repository: ${{ matrix.repository }}
           token: ${{ secrets.PROMOTION_TOKEN || github.token }}
           fetch-depth: 0
           path: target
@@ -61,8 +114,9 @@ jobs:
           HUB_REGISTRY: ${{ runner.temp }}/promotion-registry.yml
           HUB_WORKSPACE: ${{ github.workspace }}
           PROMOTION_DESTINATION: ${{ inputs.destination || 'test' }}
+          TARGET_REPOSITORY: ${{ matrix.repository }}
         run: |
-          printf 'repos:\n  target: {path: target}\n' > "$HUB_REGISTRY"
+          printf 'repos:\n  "%s": {path: target}\n' "$TARGET_REPOSITORY" > "$HUB_REGISTRY"
           git -C target config user.name 'github-actions[bot]'
           git -C target config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          scheduling-hub promote --to "$PROMOTION_DESTINATION" --repo target
+          scheduling-hub promote --to "$PROMOTION_DESTINATION" --repo "$TARGET_REPOSITORY"

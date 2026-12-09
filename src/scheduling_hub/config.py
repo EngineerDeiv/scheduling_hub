@@ -1,9 +1,13 @@
 import os
+import re
 from pathlib import Path
 
 import yaml
 
 from scheduling_hub.models import Registry, Repo
+
+
+_GITHUB_REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 
 
 def _registry_path() -> Path:
@@ -50,6 +54,24 @@ def load_registry() -> Registry:
         location = options.get("path", name)
         if not isinstance(location, str) or not location:
             raise ValueError(f"La ruta de {name!r} debe ser un texto.")
-        repos[name] = Repo(name, (workspace / Path(location).expanduser()).resolve())
+        github = options.get("github")
+        if github is not None and (
+            not isinstance(github, str) or not _GITHUB_REPOSITORY.fullmatch(github)
+        ):
+            raise ValueError(f"El destino GitHub de {name!r} debe tener el formato owner/repo.")
+        checkout = (workspace / Path(location).expanduser()).resolve()
+        repos[name] = Repo(name, checkout, github=github)
 
     return Registry(repos)
+
+
+def promotion_repositories(selection: str) -> list[str]:
+    if selection != "all":
+        if not _GITHUB_REPOSITORY.fullmatch(selection):
+            raise ValueError("Indica all o un destino GitHub con el formato owner/repo.")
+        return [selection]
+
+    repositories = [repo.github for repo in load_registry().repos.values() if repo.github is not None]
+    if not repositories:
+        raise ValueError("El registro no contiene repositorios con un destino GitHub.")
+    return list(dict.fromkeys(repositories))
