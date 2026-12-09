@@ -1,0 +1,68 @@
+name: Promover a test
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "Repositorio destino (owner/repo)"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+      destination:
+        type: string
+        default: test
+    secrets:
+      PROMOTION_TOKEN:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    name: Promover a ${{ inputs.destination || 'test' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: promote-${{ inputs.repository || github.repository }}
+      cancel-in-progress: false
+    steps:
+      - name: Descargar el Hub
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: hub
+          clean: false
+          persist-credentials: false
+
+      - name: Descargar el repositorio destino
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+          token: ${{ secrets.PROMOTION_TOKEN || github.token }}
+          fetch-depth: 0
+          path: target
+          clean: false
+
+      - name: Configurar Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Instalar el Hub
+        run: python -m pip install ./hub
+
+      - name: Ejecutar la promoción
+        shell: bash
+        env:
+          HUB_REGISTRY: ${{ runner.temp }}/promotion-registry.yml
+          HUB_WORKSPACE: ${{ github.workspace }}
+          PROMOTION_DESTINATION: ${{ inputs.destination || 'test' }}
+        run: |
+          printf 'repos:\n  target: {path: target}\n' > "$HUB_REGISTRY"
+          git -C target config user.name 'github-actions[bot]'
+          git -C target config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          scheduling-hub promote --to "$PROMOTION_DESTINATION" --repo target

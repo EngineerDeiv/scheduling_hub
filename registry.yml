@@ -1,8 +1,9 @@
-# Where are all repositories
-workspace: workspace
+# Ruta relativa al directorio de este registro.
+workspace: ..
 
 repos:
-  my_wiki:    {agent: tech-curator}
-  math_notes: {agent: math-tutor}
-  ean_notes:  {agent: ean-assistant}
-  languages:  {agent: language-coach}
+  wiki:          {path: my_wiki,         agent: tech-curator}
+  math:       {path: math_notes,      agent: math-tutor}
+  ean:        {path: ean_notes,       agent: ean-assistant}
+  lang:        {path: languages,       agent: language-coach}
+  sch_hub:   {path: scheduling_hub,  agent: scheduling-assistant}

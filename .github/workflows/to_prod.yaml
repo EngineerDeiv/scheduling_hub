@@ -1,0 +1,28 @@
+name: Promover a prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: "Repositorio destino (owner/repo)"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      repository:
+        type: string
+    secrets:
+      PROMOTION_TOKEN:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  promote:
+    uses: ./.github/workflows/to_test.yaml
+    with:
+      repository: ${{ inputs.repository || github.repository }}
+      destination: prod
+    secrets:
+      PROMOTION_TOKEN: ${{ secrets.PROMOTION_TOKEN }}
