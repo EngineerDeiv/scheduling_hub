@@ -48,19 +48,19 @@ def _run(
     *args: str,
     check: bool = True,
     input_data: bytes | None = None,
-) -> subprocess.CompletedProcess[bytes]:
-    result = subprocess.run(
-        ["git", *args],
-        cwd=path,
-        capture_output=True,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-        stdin=subprocess.DEVNULL if input_data is None else None,
-        input=input_data,
-    )
-    if check and result.returncode:
-        command = args[1] if args[0] == "--literal-pathspecs" else args[0]
-        raise _error(command, result)
-    return result
+    ) -> subprocess.CompletedProcess[bytes]:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=path,
+            capture_output=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+            stdin=subprocess.DEVNULL if input_data is None else None,
+            input=input_data,
+        )
+        if check and result.returncode:
+            command = args[1] if args[0] == "--literal-pathspecs" else args[0]
+            raise _error(command, result)
+        return result
 
 
 def _git_path(path: Path, *args: str) -> Path:
