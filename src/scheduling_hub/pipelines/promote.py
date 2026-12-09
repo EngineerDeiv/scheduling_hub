@@ -33,23 +33,4 @@ def _promote_tst(path: Path) -> dict[str, object]:
     return data
 
 
-def _promote_prd(path: Path) -> dict[str, object]:
-    tst = git.remote_head(path, "tst")
-    prd = git.remote_head(path, "prd")
-    if not git.is_ancestor(path, prd, tst):
-        raise git.GitError("prd no puede avanzar por fast-forward desde tst.")
-    if tst != prd:
-        git.push_promotion(path, tst, "prd")
-    return {"to": "prd", "action": "skip" if tst == prd else "push"}
 
-
-def run(repo: Repo, to: Literal["tst", "prd"]) -> StepResult:
-    def promote(path: Path) -> dict[str, object]:
-        if os.environ.get("GITHUB_ACTIONS") != "true":
-            raise git.GitError("La promoción se ejecuta en GitHub Actions.")
-        if to not in ("tst", "prd"):
-            raise git.GitError(f"Destino de promoción inválido: {to!r}.")
-        git.fetch(path, "origin", all_branches=True)
-        return _promote_tst(path) if to == "tst" else _promote_prd(path)
-
-    return guarded(repo, "promote", promote)
