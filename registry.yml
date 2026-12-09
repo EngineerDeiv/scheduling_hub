@@ -1,9 +1,27 @@
 workspace: ..
 
 repos:
-  wiki:          {path: my_wiki,         agent: tech-curator}
-  math:          {path: math_notes,      agent: math-tutor}
-  ean:           {path: ean_notes,       agent: ean-assistant}
-  lang:          {path: languages,       agent: language-coach}
-  sch_hub:       {path: scheduling_hub,  agent: scheduling-assistant}
-  aiw:           {path: ai_world,        agent: ai-guide}
+  wiki:
+    path: my_wiki
+    github: EngineerDeiv/My_Wiki
+    agent: tech-curator
+  math:
+    path: math_notes
+    github: EngineerDeiv/math_notes
+    agent: math-tutor
+  ean:
+    path: ean_notes
+    github: EngineerDeiv/ean_notes
+    agent: ean-assistant
+  lang:
+    path: languages
+    github: EngineerDeiv/Learning_Laguagues_REP
+    agent: language-coach
+  sch_hub:
+    path: scheduling_hub
+    github: EngineerDeiv/scheduling_hub
+    agent: scheduling-assistant
+  aiw:
+    path: ai_world
+    github: EngineerDeiv/ai_world_notes
+    agent: ai-guide
