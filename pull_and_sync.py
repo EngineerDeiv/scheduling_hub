@@ -7,7 +7,7 @@ from scheduling_hub.runners import run
 
 def main() -> int:
     
-    return run.sync_all()
+    return run.check_status()
 
 if __name__ == "__main__":
     raise SystemExit(main())
