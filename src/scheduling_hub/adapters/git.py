@@ -236,11 +236,34 @@ def push(path: Path) -> dict[str, str]:
     return {"branch": branch}
 
 
-def pull(path: Path) -> dict[str, str]:
-    tracking = _tracking(path, _source_branch(path))
+def pull(path: Path, *, branch: str | None = None) -> dict[str, str]:
     _require_idle(path)
-    _run(path, "merge", "--ff-only", "--no-autostash", "--", tracking.upstream)
-    return {"upstream": tracking.upstream}
+    if branch is None:
+        upstream = _tracking(path, _source_branch(path)).upstream
+        data = {"upstream": upstream}
+    else:
+        ref = f"refs/heads/{branch}"
+        _run(path, "check-ref-format", ref)
+        remote = _remote(path, branch)
+        if remote == ".":
+            raise GitError(f"La rama {branch!r} debe seguir una rama remota.")
+
+        upstream = f"refs/remotes/{remote}/{branch}"
+        data = {"branch": branch, "upstream": upstream}
+        active = _branch(path) == branch
+        refspecs = [f"{ref}:{upstream}"]
+        if not active:
+            # Git puede avanzar una rama inactiva sin cambiar de rama.
+            refspecs.append(f"{ref}:{ref}")
+
+        _run(path, "fetch", "--atomic", "--no-tags", "--refmap=", "--", remote, *refspecs)
+        if not active:
+            return data
+        if _branch(path) != branch:
+            raise GitError("La rama activa cambió durante la descarga.")
+
+    _run(path, "merge", "--ff-only", "--no-autostash", "--", upstream)
+    return data
 
 
 def rebase(path: Path) -> dict[str, str]:

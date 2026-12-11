@@ -2,6 +2,7 @@ import errno
 import os
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from scheduling_hub.adapters import git
@@ -63,3 +64,7 @@ def guarded(repo: Repo, step: str, operation: Operation | None = None) -> StepRe
         return StepResult(repo.name, step, ok=False, error=str(error), data=error.data)
     except Exception as error:
         return StepResult(repo.name, step, ok=False, error=str(error))
+
+
+def pull_branch(repo: Repo, branch: str) -> StepResult:
+    return guarded(repo, "pull", partial(git.pull, branch=branch))

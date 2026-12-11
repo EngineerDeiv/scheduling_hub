@@ -18,6 +18,15 @@ Cada entrada de `registry.yml` relaciona el nombre usado por `--repo` con el dir
 
 `status` usa las referencias de seguimiento disponibles en el clon. Cada comando emite una línea JSON por repositorio y devuelve `1` si alguno falla.
 
+Para actualizar una rama local específica, indica su nombre con `--branch`. El Hub descarga la rama remota del mismo nombre y solo permite un avance directo. Así puedes actualizar `test` o `prod` mientras trabajas en otra rama.
+
+```sh
+scheduling-hub pull --repo wiki --branch test
+scheduling-hub pull --repo wiki --branch prod
+```
+
+El `pull` sin `--branch` usa la referencia de seguimiento descargada de la rama de trabajo activa. Ejecuta `fetch` antes si quieres refrescar esa referencia.
+
 ## Promoción en GitHub Actions
 
 En **Actions → Promover a test → Run workflow**, usa `all` para procesar los repositorios con un destino `github` en `registry.yml`. Para promover un solo repositorio, escribe su nombre completo `owner/repo`. Cada repositorio tiene su propio job y los demás siguen aunque alguno falle.

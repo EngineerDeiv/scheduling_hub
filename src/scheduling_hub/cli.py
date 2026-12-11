@@ -5,16 +5,16 @@ from dataclasses import asdict
 from scheduling_hub.config import load_registry
 from scheduling_hub.models import StepResult
 from scheduling_hub.pipelines import promote, sync
-from scheduling_hub.steps import STEPS, guarded
+from scheduling_hub.steps import STEPS, guarded, pull_branch
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="scheduling-hub")
+    parser = argparse.ArgumentParser(prog="sch-hub")
     commands = parser.add_subparsers(dest="step", required=True)
     for step in (*STEPS, "sync", "promote"):
         command = commands.add_parser(step)
         command.add_argument(
-            "--pretty", "--chk", # 
+            "--pretty", "--ch",
             dest="pretty",
             action="store_true",
             help="Mostrar JSON con sangría",
@@ -22,6 +22,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--repo", "-r", required=True, metavar="all|NOMBRE")
         if step == "promote":
             command.add_argument("--to", required=True, choices=("test", "prod"))
+        elif step == "pull":
+            command.add_argument(
+                "--branch", metavar="RAMA",
+                help="Actualizar la rama local desde la remota del mismo nombre",
+            )
     return parser
 
 
@@ -52,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
             result = sync.run(repo)
         elif args.step == "promote":
             result = promote.run(repo, args.to)
+        elif args.step == "pull" and args.branch is not None:
+            result = pull_branch(repo, args.branch)
         else:
             result = guarded(repo, args.step)
 
