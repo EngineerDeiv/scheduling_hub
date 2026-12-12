@@ -1,6 +1,10 @@
 workspace: ..
 
 repos:
+  aiw:
+    path: 01_ai_world
+    github: EngineerDeiv/ai_world_notes
+    agent: ai-guide
   wiki:
     path: 02_my_wiki
     github: EngineerDeiv/My_Wiki
@@ -21,7 +25,4 @@ repos:
     path: scheduling_hub
     github: EngineerDeiv/scheduling_hub
     agent: scheduling-assistant
-  aiw:
-    path: 01_ai_world
-    github: EngineerDeiv/ai_world_notes
-    agent: ai-guide
+  
