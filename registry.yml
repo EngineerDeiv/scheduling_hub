@@ -2,27 +2,26 @@ workspace: ..
 
 repos:
   aiw:
-    path: 01_ai_world
+    path: 01_Wiki_AI
     github: EngineerDeiv/ai_world_notes
     agent: ai-guide
   wiki:
-    path: 02_my_wiki
+    path: 02_My_Wiki
     github: EngineerDeiv/My_Wiki
     agent: tech-curator
   math:
-    path: 03_math_notes
+    path: 03_Wiki_Math
     github: EngineerDeiv/math_notes
     agent: math-tutor
   ean:
-    path: 04_ean_notes
+    path: 04_EAN
     github: EngineerDeiv/ean_notes
     agent: ean-assistant
   lang:
-    path: 05_languages
+    path: 05_Languages
     github: EngineerDeiv/Learning_Laguagues_REP
     agent: language-coach
   sch_hub:
     path: scheduling_hub
     github: EngineerDeiv/scheduling_hub
     agent: scheduling-assistant
-  
