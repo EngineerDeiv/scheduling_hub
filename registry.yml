@@ -2,15 +2,15 @@ workspace: ..
 
 repos:
   aiw:
-    path: 01_Wiki_AI
+    path: 01_AI
     github: EngineerDeiv/ai_world_notes
     agent: ai-guide
   wiki:
-    path: 02_Wiki_Cloud
+    path: 02_Wiki_Hub
     github: EngineerDeiv/My_Wiki
     agent: tech-curator
   math:
-    path: 03_Wiki_Math
+    path: 03_Maths
     github: EngineerDeiv/math_notes
     agent: math-tutor
   ean:
