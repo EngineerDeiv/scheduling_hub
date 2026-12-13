@@ -6,7 +6,7 @@ repos:
     github: EngineerDeiv/ai_world_notes
     agent: ai-guide
   wiki:
-    path: 02_My_Wiki
+    path: 02_Wiki_Cloud
     github: EngineerDeiv/My_Wiki
     agent: tech-curator
   math:
