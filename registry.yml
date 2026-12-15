@@ -21,7 +21,7 @@ repos:
     path: 05_Languages
     github: EngineerDeiv/Learning_Laguagues_REP
     agent: language-coach
-  p_notes:
+  notes:
     path: 06_Notes
     github: EngineerDeiv/scheduling_hub
     agent: notes-coach
