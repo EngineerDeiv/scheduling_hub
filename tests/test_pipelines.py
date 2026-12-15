@@ -10,7 +10,7 @@ from scheduling_hub.cli import main
 from scheduling_hub.config import load_registry, promotion_repositories
 from scheduling_hub.models import Repo
 from scheduling_hub.pipelines import promote, sync
-from scheduling_hub.steps import guarded, repo_lock
+from scheduling_hub.steps import guarded, pull_branch, repo_lock
 
 
 class Clones(NamedTuple):
@@ -103,6 +103,55 @@ def test_sync_pulls_fast_forward(clones: Clones) -> None:
     assert result.ok, result.error
     assert result.data["action"] == "pull"
     assert git(clones.primary.path, "rev-parse", "HEAD") == remote_head
+
+
+@pytest.mark.parametrize(("branch", "active"), [("test", False), ("prod", True)])
+def test_cli_pulls_named_local_branch(
+    clones: Clones, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], branch: str, active: bool,
+) -> None:
+    repo = clones.primary
+    base = git(repo.path, "rev-parse", "HEAD")
+    git(repo.path, "branch", branch)
+    if active:
+        git(repo.path, "switch", branch)
+    else:
+        (repo.path / "note.md").write_text("Edición local\n", encoding="utf-8")
+
+    git(clones.other, "switch", "-c", branch)
+    remote_head = save(clones.other, "note.md", "Cambio remoto")
+    git(clones.other, "push", "origin", branch)
+    registry = tmp_path / "registry.yml"
+    registry.write_text("repos:\n  notas: {path: notas locales}\n", encoding="utf-8")
+    monkeypatch.setenv("HUB_REGISTRY", str(registry))
+    monkeypatch.setenv("HUB_WORKSPACE", str(tmp_path))
+
+    assert main(["pull", "--repo", repo.name, "--branch", branch]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["ok"]
+    assert result["data"] == {"branch": branch, "upstream": f"refs/remotes/origin/{branch}"}
+    assert git(repo.path, "rev-parse", branch) == remote_head
+    assert git(repo.path, "rev-parse", f"origin/{branch}") == remote_head
+    assert git(repo.path, "branch", "--show-current") == (branch if active else "main")
+    assert git(repo.path, "rev-parse", "HEAD") == (remote_head if active else base)
+    content = "Cambio remoto\n" if active else "Edición local\n"
+    assert (repo.path / "note.md").read_text(encoding="utf-8") == content
+
+
+def test_pull_named_branch_rejects_divergence(clones: Clones) -> None:
+    repo = clones.primary
+    git(repo.path, "switch", "-c", "test")
+    local_head = save(repo.path, "note.md", "Cambio local")
+    git(repo.path, "switch", "main")
+    git(clones.other, "switch", "-c", "test")
+    remote_head = save(clones.other, "note.md", "Cambio remoto")
+    git(clones.other, "push", "origin", "test")
+
+    result = pull_branch(repo, "test")
+    assert not result.ok
+    assert git(repo.path, "rev-parse", "test") == local_head
+    assert git(repo.path, "branch", "--show-current") == "main"
+    assert git(clones.remote, "rev-parse", "test") == remote_head
 
 
 def test_sync_rebases_local_changes_then_pushes(clones: Clones) -> None:
