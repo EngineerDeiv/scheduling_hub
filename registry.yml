@@ -23,7 +23,7 @@ repos:
     agent: language-coach
   notes:
     path: 06_Notes
-    github: EngineerDeiv/scheduling_hub
+    github: EngineerDeiv/personal_notes
     agent: notes-coach
   sch_hub:
     path: scheduling_hub
