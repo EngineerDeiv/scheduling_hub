@@ -55,3 +55,9 @@ scheduling_hub/
 │       └── promote.py
 └── tests/
 ```
+
+---
+
+FLow:
+
+![[Pasted image 20261221011556.png]]
