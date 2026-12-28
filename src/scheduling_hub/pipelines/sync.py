@@ -31,7 +31,6 @@ def _sync(path: Path) -> dict[str, object]:
         else:
             git.push(path)
             data["action"] = "rebase"
-
     return data
 
 
