@@ -1,18 +1,17 @@
 from pathlib import Path
 
 from scheduling_hub.adapters import git
-from scheduling_hub.core.branches import is_source
 from scheduling_hub.core.states import decide
 from scheduling_hub.models import Repo, StepResult
 from scheduling_hub.steps import guarded
 
 
 def _sync(path: Path) -> dict[str, object]:
-    branch = git.current_branch(path)
-    if not is_source(branch):
-        return {"branch": branch, "action": "skip", "reason": "rama reservada"}
+    try:
+        commits = git.commit(path)["commits"]
+    except git.ReservedBranch as error:
+        return {"branch": error.branch, "action": "skip", "reason": "rama reservada"}
 
-    commits = git.commit(path)["commits"]
     git.fetch(path)
     status = git.status(path)
     action = decide(status["ahead"], status["behind"])
@@ -31,7 +30,6 @@ def _sync(path: Path) -> dict[str, object]:
         else:
             git.push(path)
             data["action"] = "rebase"
-
     return data
 
 
