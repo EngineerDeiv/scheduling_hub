@@ -10,13 +10,18 @@ from scheduling_hub.steps import StepError, guarded
 
 def _promote_test(path: Path) -> dict[str, object]:
     base = git.remote_head(path, "test")
+    branches = [
+        branch for branch in git.remote_branches(path, not_merged=base) if is_source(branch)
+    ]
     merged: list[str] = []
     conflicts: list[str] = []
+    data: dict[str, object] = {"to": "test", "merged": merged, "conflicts": conflicts}
+    if not branches:
+        return data
+
     tip = base
     with git.worktree(path, base) as checkout:
-        for branch in git.remote_branches(path):
-            if not is_source(branch):
-                continue
+        for branch in branches:
             if not git.merge_source(checkout, branch):
                 conflicts.append(branch)
                 continue
@@ -27,7 +32,6 @@ def _promote_test(path: Path) -> dict[str, object]:
 
         if tip != base:
             git.push_promotion(checkout, tip, "test")
-    data: dict[str, object] = {"to": "test", "merged": merged, "conflicts": conflicts}
     if conflicts:
         raise StepError("Hay ramas fuente con conflictos.", data)
     return data
@@ -36,11 +40,12 @@ def _promote_test(path: Path) -> dict[str, object]:
 def _promote_prod(path: Path) -> dict[str, object]:
     test = git.remote_head(path, "test")
     prod = git.remote_head(path, "prod")
+    if test == prod:
+        return {"to": "prod", "action": "skip"}
     if not git.is_ancestor(path, prod, test):
         raise git.GitError("prod no puede avanzar por fast-forward desde test.")
-    if test != prod:
-        git.push_promotion(path, test, "prod")
-    return {"to": "prod", "action": "skip" if test == prod else "push"}
+    git.push_promotion(path, test, "prod")
+    return {"to": "prod", "action": "push"}
 
 
 def run(repo: Repo, to: Literal["test", "prod"]) -> StepResult:

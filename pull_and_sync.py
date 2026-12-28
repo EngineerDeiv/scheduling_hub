@@ -1,13 +1,5 @@
-import argparse
-import shlex
-import subprocess
-import sys
-from scheduling_hub.config import load_registry
-from scheduling_hub.runners import run
+from scheduling_hub.runners.run import check_status as main
 
-def main() -> int:
-    
-    return run.check_status()
 
 if __name__ == "__main__":
     raise SystemExit(main())

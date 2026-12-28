@@ -14,6 +14,12 @@ class GitError(RuntimeError):
     pass
 
 
+class ReservedBranch(GitError):
+    def __init__(self, branch: str) -> None:
+        super().__init__(f"La rama {branch!r} está reservada.")
+        self.branch = branch
+
+
 class RebaseConflict(GitError):
     pass
 
@@ -46,21 +52,21 @@ def _error(command: str, result: subprocess.CompletedProcess[bytes]) -> GitError
 def _run(
     path: Path,
     *args: str,
-    check: bool = True,
+    allowed_codes: tuple[int, ...] | None = (0,),
     input_data: bytes | None = None,
-    ) -> subprocess.CompletedProcess[bytes]:
-        result = subprocess.run(
-            ["git", *args],
-            cwd=path,
-            capture_output=True,
-            env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
-            stdin=subprocess.DEVNULL if input_data is None else None,
-            input=input_data,
-        )
-        if check and result.returncode:
-            command = args[1] if args[0] == "--literal-pathspecs" else args[0]
-            raise _error(command, result)
-        return result
+) -> subprocess.CompletedProcess[bytes]:
+    result = subprocess.run(
+        ["git", *args],
+        cwd=path,
+        capture_output=True,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        stdin=subprocess.DEVNULL if input_data is None else None,
+        input=input_data,
+    )
+    if allowed_codes is not None and result.returncode not in allowed_codes:
+        command = args[1] if args[0] == "--literal-pathspecs" else args[0]
+        raise _error(command, result)
+    return result
 
 
 def _git_path(path: Path, *args: str) -> Path:
@@ -69,19 +75,23 @@ def _git_path(path: Path, *args: str) -> Path:
 
 
 def common_dir(path: Path) -> Path:
-    root = _git_path(path, "--show-toplevel")
+    common_dir_args = ("--path-format=absolute", "--git-common-dir")
+    output = _run(path, "rev-parse", "--show-toplevel", *common_dir_args).stdout
+    paths = output.removesuffix(b"\n").split(b"\n")
+    if len(paths) == 2:
+        root, git_dir = (Path(os.fsdecode(entry)) for entry in paths)
+    else:
+        # Git separa las rutas con saltos de línea, que también son válidos en los nombres.
+        root = _git_path(path, "--show-toplevel")
+        git_dir = _git_path(path, *common_dir_args)
     if root.resolve() != path.resolve():
         raise GitError("La ruta registrada debe ser la raíz del repositorio.")
-    return _git_path(path, "--path-format=absolute", "--git-common-dir")
+    return git_dir
 
 
 def _branch(path: Path) -> str | None:
-    result = _run(path, "symbolic-ref", "--quiet", "HEAD", check=False)
-    if result.returncode == 1:
-        return None
-    if result.returncode:
-        raise _error("symbolic-ref", result)
-    return _text(result.stdout).removeprefix("refs/heads/")
+    result = _run(path, "symbolic-ref", "--quiet", "HEAD", allowed_codes=(0, 1))
+    return None if result.returncode else _text(result.stdout).removeprefix("refs/heads/")
 
 
 def current_branch(path: Path) -> str:
@@ -94,14 +104,12 @@ def current_branch(path: Path) -> str:
 def _source_branch(path: Path) -> str:
     branch = current_branch(path)
     if not is_source(branch):
-        raise GitError(f"La rama {branch!r} está reservada.")
+        raise ReservedBranch(branch)
     return branch
 
 
 def _config(path: Path, key: str) -> str:
-    result = _run(path, "config", "--get", key, check=False)
-    if result.returncode not in (0, 1):
-        raise _error("config", result)
+    result = _run(path, "config", "--get", key, allowed_codes=(0, 1))
     return _text(result.stdout)
 
 
@@ -115,7 +123,7 @@ def _tracking(path: Path, branch: str) -> _Tracking:
     target = _config(path, f"branch.{branch}.merge") or f"refs/heads/{branch}"
     if remote == "." or not target.startswith("refs/heads/"):
         raise GitError(f"La rama {branch!r} debe seguir una rama remota.")
-    result = _run(path, "rev-parse", "--symbolic-full-name", "@{upstream}", check=False)
+    result = _run(path, "rev-parse", "--symbolic-full-name", "@{upstream}", allowed_codes=None)
     upstream = _text(result.stdout) if not result.returncode else ""
     if not upstream:
         upstream = f"refs/remotes/{remote}/{target.removeprefix('refs/heads/')}"
@@ -123,12 +131,8 @@ def _tracking(path: Path, branch: str) -> _Tracking:
 
 
 def _revision(path: Path, ref: str) -> str | None:
-    result = _run(path, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
-    if result.returncode == 1:
-        return None
-    if result.returncode:
-        raise _error("rev-parse", result)
-    return _text(result.stdout)
+    result = _run(path, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", allowed_codes=(0, 1))
+    return None if result.returncode else _text(result.stdout)
 
 
 def _require_idle(path: Path) -> Path:
@@ -142,11 +146,32 @@ def _require_idle(path: Path) -> Path:
     return git_dir
 
 
-def _staged_paths(path: Path, *options: str) -> set[bytes]:
+def _staged_changes(path: Path) -> tuple[set[bytes], set[bytes], set[bytes]]:
     output = _run(
-        path, "diff", "--cached", "--name-only", "--no-relative", "-z", *options, "--",
+        path, "diff", "--cached", "--name-status", "--no-relative", "--find-renames", "-z", "--",
     ).stdout
-    return set(output.split(b"\0")) - {b""}
+    fields = iter(output.split(b"\0")[:-1])
+    updated: set[bytes] = set()
+    renamed_from: set[bytes] = set()
+    deleted: set[bytes] = set()
+    for status in fields:
+        name = next(fields)
+        if status.startswith(b"C"):
+            name = next(fields)
+        elif status.startswith(b"R"):
+            renamed_from.add(name)
+            name = next(fields)
+        elif status == b"D":
+            deleted.add(name)
+            continue
+        updated.add(name)
+    return updated, renamed_from, deleted
+
+
+def _parent_paths(name: bytes) -> Iterator[bytes]:
+    while b"/" in name:
+        name = name.rsplit(b"/", 1)[0]
+        yield name
 
 
 def _commit(path: Path, message: str, selected: set[bytes] | None = None) -> str:
@@ -158,38 +183,37 @@ def _commit(path: Path, message: str, selected: set[bytes] | None = None) -> str
             "--pathspec-from-file=-", "--pathspec-file-nul",
             input_data=b"\0".join(sorted(selected)) + b"\0",
         )
-    return _text(_run(path, "rev-parse", "HEAD").stdout)
+    return head(path)
 
 
 def commit(path: Path) -> dict[str, list[str]]:
     _source_branch(path)
     _require_idle(path)
     _run(path, "add", "--all")
-    changes = _staged_paths(path, "--no-renames")
-    if not changes:
+    updated, renamed_from, deleted = _staged_changes(path)
+    if not updated and not deleted:
         return {"commits": []}
 
-    deleted = _staged_paths(path, "--find-renames", "--diff-filter=D")
-    updated = changes - deleted
     today = date.today().isoformat()
     added_message = f"Adding notes {today}"
     deleted_message = f"deleted notes {today}"
     if not updated:
         return {"commits": [_commit(path, deleted_message)]}
 
-    # Un archivo y el directorio que lo reemplaza pertenecen al mismo commit.
-    separate = {
-        name for name in deleted
-        if not any(
-            name.startswith(other + b"/") or other.startswith(name + b"/")
-            for other in updated
-        )
-    }
-    if separate:
-        return {"commits": [
-            _commit(path, added_message, changes - separate),
-            _commit(path, deleted_message),
-        ]}
+    if deleted:
+        # Un archivo y el directorio que lo reemplaza pertenecen al mismo commit.
+        updated_parents = {parent for name in updated for parent in _parent_paths(name)}
+        separate = {
+            name for name in deleted - updated_parents
+            if updated.isdisjoint(_parent_paths(name))
+        }
+        if separate:
+            # Al añadir los descendientes, Git quita del índice el archivo reemplazado.
+            removed = (renamed_from | deleted) - separate - updated_parents
+            return {"commits": [
+                _commit(path, added_message, updated | removed),
+                _commit(path, deleted_message),
+            ]}
     return {"commits": [_commit(path, added_message)]}
 
 
@@ -206,13 +230,14 @@ def status(path: Path) -> BranchStatus:
     remote = _revision(path, tracking.upstream)
     ahead = behind = 0
     if local and remote:
-        counts = _run(path, "rev-list", "--left-right", "--count", f"{local}...{remote}").stdout
-        ahead, behind = map(int, counts.split())
+        if local != remote:
+            counts = _run(path, "rev-list", "--left-right", "--count", f"{local}...{remote}").stdout
+            ahead, behind = map(int, counts.split())
     elif local:
         ahead = int(_run(path, "rev-list", "--count", local).stdout)
     elif remote:
         behind = int(_run(path, "rev-list", "--count", remote).stdout)
-    dirty = bool(_run(path, "status", "--porcelain", "-z").stdout)
+    dirty = bool(_run(path, "status", "--porcelain", "--no-renames", "-z").stdout)
     return {
         "branch": tracking.branch,
         "upstream": tracking.upstream,
@@ -271,7 +296,7 @@ def rebase(path: Path) -> dict[str, str]:
     git_dir = _require_idle(path)
     result = _run(
         path, "rebase", "--no-autostash", "--no-update-refs", "--", tracking.upstream,
-        check=False,
+        allowed_codes=None,
     )
     if not result.returncode:
         return {"upstream": tracking.upstream}
@@ -298,16 +323,17 @@ def remote_head(path: Path, branch: str) -> str:
     return commit_id
 
 
-def remote_branches(path: Path) -> list[str]:
+def remote_branches(path: Path, *, not_merged: str | None = None) -> list[str]:
     prefix = "refs/remotes/origin/"
-    refs = _text(_run(
-        path, "for-each-ref", "--format=%(refname)%00%(symref)", prefix,
-    ).stdout)
+    filters = (f"--no-merged={not_merged}",) if not_merged is not None else ()
+    refs = _run(
+        path, "for-each-ref", "--format=%(refname)%00%(symref)", *filters, prefix,
+    ).stdout
     branches = []
     for line in refs.splitlines():
-        ref, symbolic = line.split("\0")
+        ref, symbolic = line.split(b"\0")
         if not symbolic:
-            branches.append(ref.removeprefix(prefix))
+            branches.append(_text(ref).removeprefix(prefix))
     return branches
 
 
@@ -325,7 +351,7 @@ def worktree(path: Path, commit_id: str) -> Iterator[Path]:
 def merge_source(path: Path, branch: str) -> bool:
     result = _run(
         path, "merge", "--no-ff", "--no-edit", "--", f"refs/remotes/origin/{branch}",
-        check=False,
+        allowed_codes=None,
     )
     if not result.returncode:
         return True
@@ -340,9 +366,7 @@ def head(path: Path) -> str:
 
 
 def is_ancestor(path: Path, ancestor: str, descendant: str) -> bool:
-    result = _run(path, "merge-base", "--is-ancestor", ancestor, descendant, check=False)
-    if result.returncode not in (0, 1):
-        raise _error("merge-base", result)
+    result = _run(path, "merge-base", "--is-ancestor", ancestor, descendant, allowed_codes=(0, 1))
     return result.returncode == 0
 
 
