@@ -71,7 +71,9 @@ def promotion_repositories(selection: str) -> list[str]:
             raise ValueError("Indica all o un destino GitHub con el formato owner/repo.")
         return [selection]
 
-    repositories = [repo.github for repo in load_registry().repos.values() if repo.github is not None]
+    repositories = list(dict.fromkeys(
+        repo.github for repo in load_registry().repos.values() if repo.github is not None
+    ))
     if not repositories:
         raise ValueError("El registro no contiene repositorios con un destino GitHub.")
-    return list(dict.fromkeys(repositories))
+    return repositories
